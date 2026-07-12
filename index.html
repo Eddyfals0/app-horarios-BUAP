@@ -3797,6 +3797,56 @@
           container.appendChild(wrapper);
         }
 
+        function stripDarkVariantClasses(root) {
+          [root, ...root.querySelectorAll("*")].forEach((el) => {
+            if (!el.classList) return;
+            [...el.classList]
+              .filter((cls) => cls.startsWith("dark:"))
+              .forEach((cls) => el.classList.remove(cls));
+          });
+        }
+
+        /* La escala zinc-* de Tailwind lee las variables CSS --zinc-50..950,
+           que valen distinto en :root (claro) y html.dark (oscuro) — así
+           cambia el tema sin reescribir clases. El contenedor de exportación
+           sigue siendo descendiente de <html>, así que si el sitio está en
+           modo oscuro esas variables se seguirían resolviendo a oscuro dentro
+           del clon. Se fuerzan aquí los valores de :root para que todas las
+           clases zinc-* del horario exportado usen siempre el tema claro. */
+        function forceLightZincVariables(el) {
+          const lightZinc = {
+            50: "15 22 35",
+            100: "30 37 51",
+            200: "44 52 66",
+            300: "62 71 89",
+            400: "106 114 130",
+            500: "139 146 160",
+            600: "166 172 185",
+            700: "220 225 234",
+            800: "231 235 242",
+            900: "255 255 255",
+            950: "240 243 249",
+          };
+          Object.entries(lightZinc).forEach(([shade, rgb]) => {
+            el.style.setProperty(`--zinc-${shade}`, rgb);
+          });
+        }
+
+        /* html2canvas 1.4.1 no soporta la sintaxis moderna rgb(r g b / a)
+           que Tailwind genera para clases con opacidad (bg-zinc-950/40, etc.),
+           lo que produce colores incorrectos. getComputedStyle siempre
+           serializa a la sintaxis clásica rgba(r, g, b, a), así que la
+           fijamos como estilo inline antes de capturar (ya con el tema claro
+           forzado arriba, para que el valor calculado sea el correcto). */
+        function inlineResolvedColors(root) {
+          [root, ...root.querySelectorAll("*")].forEach((el) => {
+            const cs = getComputedStyle(el);
+            el.style.backgroundColor = cs.backgroundColor;
+            el.style.color = cs.color;
+            el.style.borderColor = cs.borderColor;
+          });
+        }
+
         function downloadScheduleAsImage(scheduleElement, filename) {
           const card = scheduleElement.closest(".schedule-card");
 
@@ -3810,6 +3860,7 @@
           tempContainer.style.width = "1150px";
           tempContainer.style.maxWidth = "1150px";
           tempContainer.className = "";
+          forceLightZincVariables(tempContainer);
 
           const scheduleClone = scheduleElement.cloneNode(true);
           const teacherInfo = card.querySelector(".teacher-info");
@@ -3822,10 +3873,14 @@
             teacherClone.style.marginTop = "24px";
           }
 
+          stripDarkVariantClasses(scheduleClone);
+          if (teacherClone) stripDarkVariantClasses(teacherClone);
+
           tempContainer.appendChild(scheduleClone);
           if (teacherClone) tempContainer.appendChild(teacherClone);
 
           document.body.appendChild(tempContainer);
+          inlineResolvedColors(tempContainer);
 
           html2canvas(tempContainer, {
             backgroundColor: "#ffffff",
